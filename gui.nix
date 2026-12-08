@@ -8,7 +8,7 @@
 
 python3Packages.buildPythonApplication {
   pname = "exitlag-relay-gui";
-  version = "0.1.0";
+  version = "0.1.1";
   pyproject = false;
 
   src = ./gui;

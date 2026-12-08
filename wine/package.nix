@@ -21,7 +21,7 @@
 # with zig's MinGW target, plus the exitlag-wine launcher.
 stdenvNoCC.mkDerivation {
   pname = "exitlag-wine";
-  version = "0.1.0";
+  version = "0.1.1";
 
   src = lib.fileset.toSource {
     root = ./.;
