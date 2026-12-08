@@ -16,8 +16,11 @@
 // ExitLag die of an unhandled C++ exception. ExitLag's own IPv6 sockets are
 // logged, to see what still uses IPv6.
 //
-// These are import hooks in ExitLag's modules (as they load). ipv6=1 in
-// nfshim.ini turns this off.
+// These are import hooks in ExitLag's modules (as they load), and, for
+// ExitLag.exe, which is Themida-packed since 5.24 and resolves its imports
+// itself, redirected exports (exportfix.c) that only filter calls coming from
+// those modules or from Themida's own stubs. ipv6=1 in nfshim.ini turns this
+// off.
 
 #define WIN32_LEAN_AND_MEAN
 #include <winsock2.h>
@@ -29,6 +32,8 @@
 
 void logmsg(const char *fmt, ...);
 void *hookImport(HMODULE module, const char *dll, const char *name, void *fn);
+void *exportfixRedirect(const char *dll, const char *name, void *fn);
+static int forExitLag(void *ret);
 
 typedef INT(WSAAPI *getaddrinfo_t)(PCSTR, PCSTR, const ADDRINFOA *, PADDRINFOA *);
 typedef ULONG(WINAPI *GetAdaptersAddresses_t)(ULONG, ULONG, PVOID, PIP_ADAPTER_ADDRESSES, PULONG);
@@ -49,6 +54,8 @@ static int once(int i)
 
 static INT WSAAPI hookGetaddrinfo(PCSTR node, PCSTR service, const ADDRINFOA *hints, PADDRINFOA *res)
 {
+	if (!forExitLag(__builtin_return_address(0)))
+		return realGetaddrinfo(node, service, hints, res);
 	ADDRINFOA h = {0};
 	if (hints)
 		h = *hints;
@@ -83,6 +90,8 @@ static int isV6(SOCKET_ADDRESS *a)
 static ULONG WINAPI hookGetAdaptersAddresses(ULONG family, ULONG flags, PVOID reserved, PIP_ADAPTER_ADDRESSES out,
                                              PULONG size)
 {
+	if (!forExitLag(__builtin_return_address(0)))
+		return realGetAdaptersAddresses(family, flags, reserved, out, size);
 	if (family == AF_INET6) {
 		if (once(1))
 			logmsg("ipv4only: GetAdaptersAddresses(AF_INET6) -> no data");
@@ -107,6 +116,8 @@ static ULONG WINAPI hookGetAdaptersAddresses(ULONG family, ULONG flags, PVOID re
 
 static NETIO_STATUS WINAPI hookGetIpForwardTable2(ADDRESS_FAMILY family, PMIB_IPFORWARD_TABLE2 *table)
 {
+	if (!forExitLag(__builtin_return_address(0)))
+		return realGetIpForwardTable2(family, table);
 	if (family == AF_UNSPEC)
 		family = AF_INET;
 	NETIO_STATUS ret = realGetIpForwardTable2(family, table);
@@ -115,8 +126,13 @@ static NETIO_STATUS WINAPI hookGetIpForwardTable2(ADDRESS_FAMILY family, PMIB_IP
 	return ret;
 }
 
+typedef HANDLE(WINAPI *Icmp6CreateFile_t)(void);
+static Icmp6CreateFile_t realIcmp6CreateFile;
+
 static HANDLE WINAPI hookIcmp6CreateFile(void)
 {
+	if (!forExitLag(__builtin_return_address(0)) && realIcmp6CreateFile)
+		return realIcmp6CreateFile();
 	if (once(2))
 		logmsg("ipv4only: Icmp6CreateFile refused");
 	SetLastError(ERROR_NOT_SUPPORTED);
@@ -125,7 +141,8 @@ static HANDLE WINAPI hookIcmp6CreateFile(void)
 
 static SOCKET WSAAPI hookWSASocketW(int af, int type, int protocol, LPWSAPROTOCOL_INFOW info, GROUP g, DWORD flags)
 {
-	if ((af == AF_INET6 || (info && info->iAddressFamily == AF_INET6)) && once(3))
+	if ((af == AF_INET6 || (info && info->iAddressFamily == AF_INET6)) && forExitLag(__builtin_return_address(0)) &&
+	    once(3))
 		logmsg("ipv4only: WSASocketW(AF_INET6, %d, %d) from %p", type, protocol, __builtin_return_address(0));
 	return realWSASocketW(af, type, protocol, info, g, flags);
 }
@@ -162,6 +179,28 @@ static int nameIs(const UNICODE_STRING *s, const WCHAR *name)
 	return s && s->Buffer && s->Length / 2 == n && !_wcsnicmp(s->Buffer, name, n);
 }
 
+// Whether a call (by its return address) comes from ExitLag's modules or Qt's
+// network module, or from code outside any module (Themida's stubs).
+static int forExitLag(void *ret)
+{
+	HMODULE m;
+	if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+	                        (LPCWSTR)ret, &m))
+		return 1;
+	WCHAR path[MAX_PATH];
+	DWORD n = GetModuleFileNameW(m, path, MAX_PATH);
+	const WCHAR *base = path + n;
+	while (base > path && base[-1] != L'\\')
+		base--;
+	for (size_t i = 0; i < sizeof ownModules / sizeof *ownModules; i++)
+		if (!_wcsicmp(base, ownModules[i]))
+			return 1;
+	for (size_t i = 0; i < sizeof otherModules / sizeof *otherModules; i++)
+		if (!_wcsicmp(base, otherModules[i]))
+			return 1;
+	return 0;
+}
+
 static VOID CALLBACK dllLoaded(ULONG reason, const DLL_LOADED *data, PVOID ctx)
 {
 	(void)ctx;
@@ -182,10 +221,17 @@ void ipv4onlyInstall(void)
 	realWSASocketW = (WSASocketW_t)GetProcAddress(ws2, "WSASocketW");
 	realGetAdaptersAddresses = (GetAdaptersAddresses_t)GetProcAddress(iph, "GetAdaptersAddresses");
 	realGetIpForwardTable2 = (GetIpForwardTable2_t)GetProcAddress(iph, "GetIpForwardTable2");
+	realIcmp6CreateFile = (Icmp6CreateFile_t)GetProcAddress(iph, "Icmp6CreateFile");
 	if (!realGetaddrinfo || !realWSASocketW || !realGetAdaptersAddresses || !realGetIpForwardTable2) {
 		logmsg("ipv4only: missing ws2_32/iphlpapi functions, not installed");
 		return;
 	}
+	// ExitLag.exe's imports (packed: no import table to hook).
+	exportfixRedirect("ws2_32.dll", "getaddrinfo", (void *)hookGetaddrinfo);
+	exportfixRedirect("ws2_32.dll", "WSASocketW", (void *)hookWSASocketW);
+	exportfixRedirect("iphlpapi.dll", "GetAdaptersAddresses", (void *)hookGetAdaptersAddresses);
+	exportfixRedirect("iphlpapi.dll", "GetIpForwardTable2", (void *)hookGetIpForwardTable2);
+	exportfixRedirect("iphlpapi.dll", "Icmp6CreateFile", (void *)hookIcmp6CreateFile);
 	int hooked = 0;
 	for (size_t i = 0; i < sizeof ownModules / sizeof *ownModules; i++) {
 		HMODULE m = GetModuleHandleW(ownModules[i]);

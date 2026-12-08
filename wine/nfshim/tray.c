@@ -322,32 +322,7 @@ static DWORD WINAPI trayMain(void *arg)
 	return 0;
 }
 
-static void *hookImport(HMODULE module, const char *dll, const char *name, void *fn)
-{
-	BYTE *base = (BYTE *)module;
-	IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(base + ((IMAGE_DOS_HEADER *)base)->e_lfanew);
-	IMAGE_DATA_DIRECTORY dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
-	if (!dir.VirtualAddress)
-		return NULL;
-	for (IMAGE_IMPORT_DESCRIPTOR *d = (IMAGE_IMPORT_DESCRIPTOR *)(base + dir.VirtualAddress); d->Name; d++) {
-		if (_stricmp((char *)(base + d->Name), dll))
-			continue;
-		IMAGE_THUNK_DATA *names = (IMAGE_THUNK_DATA *)(base + d->OriginalFirstThunk);
-		IMAGE_THUNK_DATA *addrs = (IMAGE_THUNK_DATA *)(base + d->FirstThunk);
-		for (; names->u1.AddressOfData; names++, addrs++) {
-			if (IMAGE_SNAP_BY_ORDINAL(names->u1.Ordinal) ||
-			    strcmp((char *)((IMAGE_IMPORT_BY_NAME *)(base + names->u1.AddressOfData))->Name, name))
-				continue;
-			void *orig = (void *)addrs->u1.Function;
-			DWORD old;
-			VirtualProtect(&addrs->u1.Function, sizeof(void *), PAGE_READWRITE, &old);
-			addrs->u1.Function = (ULONG_PTR)fn;
-			VirtualProtect(&addrs->u1.Function, sizeof(void *), old, &old);
-			return orig;
-		}
-	}
-	return NULL;
-}
+void *hookImport(HMODULE module, const char *dll, const char *name, void *fn); // wmifix.c
 
 static void hookQwindows(HMODULE m)
 {

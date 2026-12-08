@@ -364,8 +364,15 @@ void *hookImport(HMODULE module, const char *dll, const char *name, void *fn)
 	for (IMAGE_IMPORT_DESCRIPTOR *d = (IMAGE_IMPORT_DESCRIPTOR *)(base + dirent.VirtualAddress); d->Name; d++) {
 		if (_stricmp((char *)(base + d->Name), dll))
 			continue;
-		IMAGE_THUNK_DATA *names = (IMAGE_THUNK_DATA *)(base + d->OriginalFirstThunk);
 		IMAGE_THUNK_DATA *addrs = (IMAGE_THUNK_DATA *)(base + d->FirstThunk);
+		// No name table: ExitLag.exe is Themida-packed since 5.24, and its
+		// descriptors have OriginalFirstThunk 0 (base + 0 is the MZ header,
+		// which crashed the loader). Themida resolves the real imports
+		// itself and checks the few slots left here: one pointing outside
+		// its DLL fails with "Wrong DLL present". Leave such modules alone.
+		if (!d->OriginalFirstThunk)
+			continue;
+		IMAGE_THUNK_DATA *names = (IMAGE_THUNK_DATA *)(base + d->OriginalFirstThunk);
 		for (; names->u1.AddressOfData; names++, addrs++) {
 			if (IMAGE_SNAP_BY_ORDINAL(names->u1.Ordinal))
 				continue;
@@ -396,13 +403,18 @@ static int WINAPI hookMessageBoxA(HWND wnd, LPCSTR text, LPCSTR caption, UINT ty
 	return realMessageBoxA(wnd, text, caption, type);
 }
 
+void *exportfixRedirect(const char *dll, const char *name, void *fn);
+
+// ExitLag.exe is Themida-packed since 5.24 and resolves its imports itself,
+// so these are redirected exports (exportfix.c), not import hooks. Both hooks
+// only act on ExitLag's WMI use and its "repair WMI" box.
 void wmifixInstall(void)
 {
-	void *mb = hookImport(GetModuleHandleA(NULL), "user32.dll", "MessageBoxA", (void *)hookMessageBoxA);
+	void *mb = exportfixRedirect("user32.dll", "MessageBoxA", (void *)hookMessageBoxA);
 	if (mb)
 		realMessageBoxA = (MessageBoxA_t)mb;
 
-	void *orig = hookImport(GetModuleHandleA(NULL), "ole32.dll", "CoCreateInstance", (void *)hookCoCreateInstance);
+	void *orig = exportfixRedirect("ole32.dll", "CoCreateInstance", (void *)hookCoCreateInstance);
 	if (orig) {
 		realCoCreateInstance = (CoCreateInstance_t)orig;
 		logmsg("WMI fix installed");

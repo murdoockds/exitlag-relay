@@ -114,6 +114,44 @@ wait_idle() {
   return 1
 }
 
+stop_all() {
+  local pids
+  pids=$(pids_in_prefix ExitLag.exe)
+  [ -n "$pids" ] && kill $pids
+  sleep 3
+  # ExitLagPmService (a Windows service) can outlive the container that
+  # started it, keeping the prefix busy.
+  pids=$(pids_in_prefix "")
+  [ -n "$pids" ] && kill $pids 2>/dev/null
+  wait_idle || true
+}
+
+# ExitLag updates itself by starting SetupExitLag-*.exe and leaving the
+# closing to the installer, which on Windows asks the Restart Manager. Wine's
+# Restart Manager is a stub, so ExitLag stayed open and the installer failed
+# to replace it ("DeleteFile failed; code 5. Access denied."). This closes
+# ExitLag while an installer runs, and once it's done stops the prefix so
+# `run` starts the new ExitLag with the shim re-applied (the installer
+# restores the real nfapi.dll and may start ExitLag itself).
+watch_update() {
+  local seen='' pids
+  while sleep 1; do
+    if [ -n "$(pids_in_prefix 'SetupExitLag.*')" ]; then
+      if [ -z "$seen" ]; then
+        seen=1
+        : >"$base/updating"
+        echo "exitlag-wine: ExitLag update started; closing ExitLag so the installer can replace it"
+      fi
+      pids=$(pids_in_prefix ExitLag.exe)
+      [ -n "$pids" ] && kill $pids 2>/dev/null
+    elif [ -n "$seen" ]; then
+      echo "exitlag-wine: update finished; restarting ExitLag"
+      stop_all
+      return 0
+    fi
+  done
+}
+
 # ExitLag only uses its WFP path while the "nfextlag" driver service runs.
 # The service points at our stub (Wine can load it; it does nothing); the
 # real nfextlag.sys stays in place because ExitLag checks its version.
@@ -211,19 +249,26 @@ run)
     export EXITLAG_TRAY_PORT=${EXITLAG_TRAY_PORT:-27997}
     "$tray" "$EXITLAG_TRAY_PORT" >"$base/logs/tray.log" 2>&1 &
     tray_pid=$!
-    trap 'kill $tray_pid 2>/dev/null' EXIT
   fi
-  umu "$app/ExitLag.exe"
+  watcher=
+  trap 'kill ${tray_pid-} $watcher 2>/dev/null' EXIT
+  # Runs again after an update (see watch_update).
+  while :; do
+    rm -f "$base/updating"
+    watch_update &
+    watcher=$!
+    rc=0
+    umu "$app/ExitLag.exe" || rc=$?
+    kill $watcher 2>/dev/null || true
+    wait $watcher 2>/dev/null || true
+    [ -f "$base/updating" ] || exit $rc
+    rm -f "$base/updating"
+    wait_idle || true
+    apply_shim
+  done
   ;;
 stop)
-  pids=$(pids_in_prefix ExitLag.exe)
-  [ -n "$pids" ] && kill $pids
-  sleep 3
-  # ExitLagPmService (a Windows service) can outlive the container that
-  # started it, keeping the prefix busy.
-  pids=$(pids_in_prefix "")
-  [ -n "$pids" ] && kill $pids 2>/dev/null
-  wait_idle || true
+  stop_all
   ;;
 exec)
   require_idle

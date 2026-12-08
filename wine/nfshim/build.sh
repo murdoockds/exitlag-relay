@@ -7,7 +7,7 @@ mkdir -p "$out"
 export ZIG_GLOBAL_CACHE_DIR=${ZIG_GLOBAL_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/zig}
 cc="zig cc -target x86_64-windows-gnu -O2 -Wall -Wextra -Wno-unused-parameter"
 build() {
-  $cc -shared -o "$out/nfapi.dll" nfapi.c wmifix.c vblank.c dpifix.c tray.c profile.c windiag.c ipv4only.c nfapi.rc nfapi.def -lws2_32 -lole32 -loleaut32 -lwinmm -lgdi32 -liphlpapi
+  $cc -shared -o "$out/nfapi.dll" nfapi.c wmifix.c vblank.c dpifix.c tray.c profile.c windiag.c ipv4only.c stubs.c impdiag.c exportfix.c nfapi.rc nfapi.def -lws2_32 -lole32 -loleaut32 -lwinmm -lgdi32 -liphlpapi
   $cc -Wl,--subsystem,windows -o "$out/idle.exe" idle.c
   $cc -shared -nostdlib -Wl,--subsystem,native -Wl,--entry,DriverEntry -o "$out/nfextlag-wine.sys" nfextlag.c
   rm -f "$out"/*.lib "$out"/*.pdb

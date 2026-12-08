@@ -153,6 +153,8 @@ static FILE *logf;
 void wmifixInstall(void);
 void profileStart(void);
 void vblankInstall(void);
+void impdiagInstall(void);
+void exportfixInstall(void);
 void windiagStart(void);
 void dpifixStart(void);
 void trayInstall(void);
@@ -856,6 +858,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void *reserved)
 			SetInformationJobObject(job, JobObjectExtendedLimitInformation, &li, sizeof li);
 		}
 		logmsg("nfapi shim loaded into pid %lu", GetCurrentProcessId());
+		impdiagInstall();
 		forwardQtEnv();
 		readConfig();
 		if (!cfgIPv6)
@@ -864,6 +867,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void *reserved)
 		trayInstall();
 		wmifixInstall();
 		vblankInstall();
+		exportfixInstall(); // after the hooks above have asked for redirects
 		if (cfgProfile)
 			profileStart();
 		if (cfgWindiag)

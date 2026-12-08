@@ -32,7 +32,8 @@ exitlag-wine                                         # start ExitLag
 
 Setup installs ExitLag into `~/.local/share/exitlag-wine/prefix` with its
 own installer. The installer warns that it couldn't install the NDIS driver;
-click OK, that path isn't used. ExitLag updates itself as on Windows.
+click OK, that path isn't used. ExitLag updates itself as on Windows; see
+[Updates](#updates) for the two things `exitlag-wine` does around that.
 
 The **ExitLag Relay** app starts ExitLag when the relay is turned on, and
 the daemon tells the shim which game to stand in for. Sign in to ExitLag
@@ -58,20 +59,30 @@ ExitLag 5.x diverts traffic with **NetFilter SDK** (`nfapi.dll` +
 |---|---|
 | service `nfextlag` is running | `nfextlag-wine.sys`, a do-nothing driver Wine loads; the service's ImagePath points at it |
 | version of `system32\drivers\nfextlag.sys` ("bad driver version" otherwise) | the real file, left in place (never loaded) |
-| `nf_init`, `nf_setRulesEx`, `nf_udp*`, flow-control calls (18 imports) | `nfapi.dll` shim |
+| `nf_init`, `nf_setRulesEx`, `nf_udp*`, flow-control calls (18 functions used) | `nfapi.dll` shim; it exports all 51 names of the real DLL at the same ordinals, and the 33 unused ones log a call and return 0 (`stubs.c`) |
 | endpoint's process is the game (`nf_getProcessNameFromKernel`) | `idle.exe` copied to `C:\Relay\games\<game>.exe` |
 | WMI self-check (`Win32_LogicalDiskRootDirectory`, then a "repair WMI?" box) | `wmifix.c`: answers the query, answers the box No |
 
-ExitLag's updater re-runs its installer, which restores the real `nfapi.dll`
-and re-registers the driver; `exitlag-wine` re-applies both before every
-start (registry fixed in a separate prefix boot, so Wine never tries the real
-driver).
+### Updates
+
+ExitLag's updater downloads `SetupExitLag-<version>.exe` and starts it while
+ExitLag is still open. On Windows the installer closes ExitLag through the
+Restart Manager. Wine's Restart Manager is a stub, so ExitLag stayed open and
+the installer stopped with *"DeleteFile failed; code 5. Access denied."* on
+`ExitLag.exe`. While `exitlag-wine run` is up, it watches for that installer:
+it closes ExitLag when the installer starts, and when the installer exits it
+stops the prefix and starts ExitLag again.
+
+The installer also restores the real `nfapi.dll` and re-registers the
+driver, and may start ExitLag itself. `exitlag-wine` re-applies both before
+every start (registry fixed in a separate prefix boot, so Wine never tries
+the real driver), which is why it restarts ExitLag after an update.
 
 ### The nfapi.dll shim (`nfshim/`)
 
 Besides standing in for NetFilter, it carries the Wine fixes below
-(`ipv4only.c`, `wmifix.c`, `vblank.c`, `dpifix.c`, `tray.c`) because it's
-loaded into ExitLag before anything else runs.
+(`exportfix.c`, `ipv4only.c`, `wmifix.c`, `vblank.c`, `dpifix.c`, `tray.c`)
+because it's loaded into ExitLag before anything else runs.
 
 Built with `zig cc -target x86_64-windows-gnu`. ExitLag imports the C++
 names (`?nf_init@nfapi@@YA?AW4_NF_STATUS@@...`), mapped to C functions in
@@ -103,11 +114,41 @@ names (`?nf_init@nfapi@@YA?AW4_NF_STATUS@@...`), mapped to C functions in
 
 ### Fixes for Wine itself
 
+- **Themida (ExitLag 5.24 and later):** `ExitLag.exe` is packed with
+  Themida. Its import table lists one name per DLL with no name table
+  (`OriginalFirstThunk` 0); Themida resolves the real imports itself, by
+  walking each DLL's export table, after every DLL's `DllMain` has run. One
+  name it can't find stops it with *"An Error has ocurred while loading
+  imports. Wrong DLL present."* Wine's own loader would only have put in a
+  stub. The names it wanted and Wine lacked were in `iphlpapi.dll` (among
+  them `GetOwnerModuleFromUdp6Entry`) and `powrprof.dll`. The packed exe's
+  hidden import list isn't readable, so `exportfix.c` adds every export
+  Windows has and Wine doesn't, for each system DLL ExitLag.exe imports: it
+  rebuilds the DLL's export directory in memory allocated right after the
+  image, extends the image size (PE header and loader entry) over it, and
+  points each new name at a few bytes of code that return
+  `ERROR_NOT_SUPPORTED` (`ERROR_NOT_FOUND` for the UDP owner lookups). The
+  list comes from mingw-w64's `.def` files diffed against Proton's DLLs:
+  `nfshim/gen-exportfix.sh` writes `exportfix-names.h`, and names a newer
+  Wine has are skipped at run time.
+
+  With no import table to patch, the shim's hooks on ExitLag.exe's imports
+  (below) also go through `exportfix.c`, which points those exports at the
+  hooks. The `ipv4only.c` hooks pass calls from other modules straight
+  through, so the scope stays ExitLag's.
+
+  To find the DLL behind a new *Wrong DLL present*, start ExitLag with
+  `EXITLAG_IMPDIAG=1`: `impdiag.c` hooks `MessageBoxExA` and logs pointers
+  found on Themida's stack. The rejected DLL's base address is among them.
+  Watching the export table with guard pages trips Themida's own exception
+  handling (*"An internal exception occurred"*), so don't.
+
 - **IPv4 preferred** (`ipv4only.c`; `ipv6=1` turns it off): in the VM
   ExitLag only had IPv4 (libvirt's NAT network has none). On the host it
   tunnelled over IPv6 while measuring routes with IPv4 pings, which looked
-  like the cause of a higher ping. Import hooks in ExitLag.exe,
-  libexitlag.dll and Qt6Network.dll hide IPv6: `getaddrinfo` returns IPv4
+  like the cause of a higher ping. Hooks on the imports of ExitLag.exe
+  (redirected exports, see Themida above), libexitlag.dll and
+  Qt6Network.dll hide IPv6: `getaddrinfo` returns IPv4
   only, `GetAdaptersAddresses` and `GetIpForwardTable2` have no IPv6
   addresses or routes, `Icmp6CreateFile` fails. IPv6 sockets themselves are
   only logged: refusing them (`WSAEAFNOSUPPORT`) killed ExitLag with an

@@ -1,20 +1,57 @@
 LIBRARY nfapi.dll
+; Every export of NetFilter's nfapi.dll at its own ordinal: since 5.24,
+; ExitLag.exe is Themida-packed and its import loader fails ("Wrong DLL present")
+; unless the whole set is there. Names without a shim_ function go to a logging
+; stub in stubs.c. Regenerate the list from the real DLL when NetFilter adds one.
 EXPORTS
-    "?nf_getProcessNameFromKernel@nfapi@@YAHKPEA_WK@Z"=shim_getProcessNameFromKernel
-    "?nf_setIPEventHandler@nfapi@@YAXPEAVNF_IPEventHandler@1@@Z"=shim_setIPEventHandler
-    "?nf_setTCPFlowCtl@nfapi@@YA?AW4_NF_STATUS@@_KI@Z"=shim_setTCPFlowCtl
-    "?nf_getExtensionsVersion@nfapi@@YAKXZ"=shim_getExtensionsVersion
-    "?nf_addFlowCtl@nfapi@@YA?AW4_NF_STATUS@@PEFAU_NF_FLOWCTL_DATA@1@PEAI@Z"=shim_addFlowCtl
-    "?nf_deleteFlowCtl@nfapi@@YA?AW4_NF_STATUS@@I@Z"=shim_deleteFlowCtl
-    "?nf_getFlowCtlStat@nfapi@@YA?AW4_NF_STATUS@@IPEFAU_NF_FLOWCTL_STAT@1@@Z"=shim_getFlowCtlStat
-    "?nf_setFlowCtlQueueParams@nfapi@@YA?AW4_NF_STATUS@@IPEFAU_NF_FCQUEUE_PARAMS@1@@Z"=shim_setFlowCtlQueueParams
-    "?nf_modifyFlowCtl@nfapi@@YA?AW4_NF_STATUS@@IPEFAU_NF_FLOWCTL_DATA@1@@Z"=shim_modifyFlowCtl
-    "?nf_setUDPFlowCtl@nfapi@@YA?AW4_NF_STATUS@@_KI@Z"=shim_setUDPFlowCtl
-    "?nf_setRulesEx@nfapi@@YA?AW4_NF_STATUS@@PEFAU_NF_RULE_EX@1@H@Z"=shim_setRulesEx
-    "?nf_init@nfapi@@YA?AW4_NF_STATUS@@PEBDPEAVNF_EventHandler@1@@Z"=shim_init
-    "?nf_free@nfapi@@YAXXZ"=shim_free
-    "?nf_udpPostSend@nfapi@@YA?AW4_NF_STATUS@@_KPEBEPEBDHPEFAU_NF_UDP_OPTIONS@1@@Z"=shim_udpPostSend
-    "?nf_udpPostReceive@nfapi@@YA?AW4_NF_STATUS@@_KPEBEPEBDHPEFAU_NF_UDP_OPTIONS@1@@Z"=shim_udpPostReceive
-    "?nf_udpDisableFiltering@nfapi@@YA?AW4_NF_STATUS@@_K@Z"=shim_udpDisableFiltering
-    "?nf_udpEnableFiltering@nfapi@@YA?AW4_NF_STATUS@@_K@Z"=shim_udpEnableFiltering
-    "?nf_udpAddRemoteAddrRule@nfapi@@YA?AW4_NF_STATUS@@_KPEFAU_NF_UDP_REMOTE_ADDR_RULE@1@@Z"=shim_udpAddRemoteAddrRule
+    "?nf_addBindingRule@nfapi@@YA?AW4_NF_STATUS@@PEFAU_NF_BINDING_RULE@1@H@Z"=stub_nf_addBindingRule @1
+    "?nf_addFlowCtl@nfapi@@YA?AW4_NF_STATUS@@PEFAU_NF_FLOWCTL_DATA@1@PEAI@Z"=shim_addFlowCtl @2
+    "?nf_addRule@nfapi@@YA?AW4_NF_STATUS@@PEFAU_NF_RULE@1@H@Z"=stub_nf_addRule @3
+    "?nf_addRuleEx@nfapi@@YA?AW4_NF_STATUS@@PEFAU_NF_RULE_EX@1@H@Z"=stub_nf_addRuleEx @4
+    "?nf_adjustProcessPriviledges@nfapi@@YAXXZ"=stub_nf_adjustProcessPriviledges @5
+    "?nf_completeTCPConnectRequest@nfapi@@YA?AW4_NF_STATUS@@_KPEFAU_NF_TCP_CONN_INFO@1@@Z"=stub_nf_completeTCPConnectRequest @6
+    "?nf_completeUDPConnectRequest@nfapi@@YA?AW4_NF_STATUS@@_KPEFAU_NF_UDP_CONN_REQUEST@1@@Z"=stub_nf_completeUDPConnectRequest @7
+    "?nf_deleteBindingRules@nfapi@@YA?AW4_NF_STATUS@@XZ"=stub_nf_deleteBindingRules @8
+    "?nf_deleteFlowCtl@nfapi@@YA?AW4_NF_STATUS@@I@Z"=shim_deleteFlowCtl @9
+    "?nf_deleteRules@nfapi@@YA?AW4_NF_STATUS@@XZ"=stub_nf_deleteRules @10
+    "?nf_free@nfapi@@YAXXZ"=shim_free @11
+    "?nf_getConnCount@nfapi@@YAKXZ"=stub_nf_getConnCount @12
+    "?nf_getDriverType@nfapi@@YAKXZ"=stub_nf_getDriverType @13
+    "?nf_getExtensionsVersion@nfapi@@YAKXZ"=shim_getExtensionsVersion @14
+    "?nf_getFlowCtlQueueParams@nfapi@@YA?AW4_NF_STATUS@@IPEFAU_NF_FCQUEUE_PARAMS@1@@Z"=stub_nf_getFlowCtlQueueParams @15
+    "?nf_getFlowCtlStat@nfapi@@YA?AW4_NF_STATUS@@IPEFAU_NF_FLOWCTL_STAT@1@@Z"=shim_getFlowCtlStat @16
+    "?nf_getProcessNameA@nfapi@@YAHKPEADK@Z"=stub_nf_getProcessNameA @17
+    "?nf_getProcessNameFromKernel@nfapi@@YAHKPEA_WK@Z"=shim_getProcessNameFromKernel @18
+    "?nf_getProcessNameW@nfapi@@YAHKPEA_WK@Z"=stub_nf_getProcessNameW @19
+    "?nf_getTCPConnInfo@nfapi@@YA?AW4_NF_STATUS@@_KPEFAU_NF_TCP_CONN_INFO@1@@Z"=stub_nf_getTCPConnInfo @20
+    "?nf_getTCPStat@nfapi@@YA?AW4_NF_STATUS@@_KPEFAU_NF_FLOWCTL_STAT@1@@Z"=stub_nf_getTCPStat @21
+    "?nf_getUDPConnInfo@nfapi@@YA?AW4_NF_STATUS@@_KPEFAU_NF_UDP_CONN_INFO@1@@Z"=stub_nf_getUDPConnInfo @22
+    "?nf_getUDPStat@nfapi@@YA?AW4_NF_STATUS@@_KPEFAU_NF_FLOWCTL_STAT@1@@Z"=stub_nf_getUDPStat @23
+    "?nf_init@nfapi@@YA?AW4_NF_STATUS@@PEBDPEAVNF_EventHandler@1@@Z"=shim_init @24
+    "?nf_ipPostReceive@nfapi@@YA?AW4_NF_STATUS@@PEBDHPEAU_NF_IP_PACKET_OPTIONS@1@@Z"=stub_nf_ipPostReceive @25
+    "?nf_ipPostSend@nfapi@@YA?AW4_NF_STATUS@@PEBDHPEAU_NF_IP_PACKET_OPTIONS@1@@Z"=stub_nf_ipPostSend @26
+    "?nf_modifyFlowCtl@nfapi@@YA?AW4_NF_STATUS@@IPEFAU_NF_FLOWCTL_DATA@1@@Z"=shim_modifyFlowCtl @27
+    "?nf_registerDriver@nfapi@@YA?AW4_NF_STATUS@@PEBD@Z"=stub_nf_registerDriver @28
+    "?nf_registerDriverEx@nfapi@@YA?AW4_NF_STATUS@@PEBD0@Z"=stub_nf_registerDriverEx @29
+    "?nf_setFlowCtlQueueParams@nfapi@@YA?AW4_NF_STATUS@@IPEFAU_NF_FCQUEUE_PARAMS@1@@Z"=shim_setFlowCtlQueueParams @30
+    "?nf_setIPEventHandler@nfapi@@YAXPEAVNF_IPEventHandler@1@@Z"=shim_setIPEventHandler @31
+    "?nf_setOptions@nfapi@@YAXKK@Z"=stub_nf_setOptions @32
+    "?nf_setRules@nfapi@@YA?AW4_NF_STATUS@@PEFAU_NF_RULE@1@H@Z"=stub_nf_setRules @33
+    "?nf_setRulesEx@nfapi@@YA?AW4_NF_STATUS@@PEFAU_NF_RULE_EX@1@H@Z"=shim_setRulesEx @34
+    "?nf_setTCPFlowCtl@nfapi@@YA?AW4_NF_STATUS@@_KI@Z"=shim_setTCPFlowCtl @35
+    "?nf_setTCPTimeout@nfapi@@YAKK@Z"=stub_nf_setTCPTimeout @36
+    "?nf_setUDPFlowCtl@nfapi@@YA?AW4_NF_STATUS@@_KI@Z"=shim_setUDPFlowCtl @37
+    "?nf_tcpClose@nfapi@@YA?AW4_NF_STATUS@@_K@Z"=stub_nf_tcpClose @38
+    "?nf_tcpDisableFiltering@nfapi@@YA?AW4_NF_STATUS@@_K@Z"=stub_nf_tcpDisableFiltering @39
+    "?nf_tcpIsProxy@nfapi@@YAHK@Z"=stub_nf_tcpIsProxy @40
+    "?nf_tcpPostReceive@nfapi@@YA?AW4_NF_STATUS@@_KPEBDH@Z"=stub_nf_tcpPostReceive @41
+    "?nf_tcpPostSend@nfapi@@YA?AW4_NF_STATUS@@_KPEBDH@Z"=stub_nf_tcpPostSend @42
+    "?nf_tcpSetConnectionState@nfapi@@YA?AW4_NF_STATUS@@_KH@Z"=stub_nf_tcpSetConnectionState @43
+    "?nf_tcpSetSockOpt@nfapi@@YA?AW4_NF_STATUS@@_KHPEBDH@Z"=stub_nf_tcpSetSockOpt @44
+    "?nf_udpAddRemoteAddrRule@nfapi@@YA?AW4_NF_STATUS@@_KPEFAU_NF_UDP_REMOTE_ADDR_RULE@1@@Z"=shim_udpAddRemoteAddrRule @45
+    "?nf_udpDisableFiltering@nfapi@@YA?AW4_NF_STATUS@@_K@Z"=shim_udpDisableFiltering @46
+    "?nf_udpEnableFiltering@nfapi@@YA?AW4_NF_STATUS@@_K@Z"=shim_udpEnableFiltering @47
+    "?nf_udpPostReceive@nfapi@@YA?AW4_NF_STATUS@@_KPEBEPEBDHPEFAU_NF_UDP_OPTIONS@1@@Z"=shim_udpPostReceive @48
+    "?nf_udpPostSend@nfapi@@YA?AW4_NF_STATUS@@_KPEBEPEBDHPEFAU_NF_UDP_OPTIONS@1@@Z"=shim_udpPostSend @49
+    "?nf_udpSetConnectionState@nfapi@@YA?AW4_NF_STATUS@@_KH@Z"=stub_nf_udpSetConnectionState @50
+    "?nf_unRegisterDriver@nfapi@@YA?AW4_NF_STATUS@@PEBD@Z"=stub_nf_unRegisterDriver @51

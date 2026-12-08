@@ -39,6 +39,10 @@ stdenvNoCC.mkDerivation {
       ./nfshim/profile.c
       ./nfshim/windiag.c
       ./nfshim/ipv4only.c
+      ./nfshim/stubs.c
+      ./nfshim/impdiag.c
+      ./nfshim/exportfix.c
+      ./nfshim/exportfix-names.h
       ./nfshim/idle.c
       ./nfshim/nfextlag.c
     ];
